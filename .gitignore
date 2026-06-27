@@ -1,0 +1,36 @@
+# Python: file cache sinh ra khi chạy/compile code
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Môi trường ảo
+.venv/
+venv/
+env/
+
+# Dữ liệu ảnh và kết quả sinh ra khi chạy thí nghiệm
+data/images/**
+!data/images/
+!data/images/train/
+!data/images/val/
+!data/images/test/
+!data/images/train/.gitkeep
+!data/images/val/.gitkeep
+!data/images/test/.gitkeep
+experiments/*
+!experiments/.gitkeep
+outputs/*
+!outputs/.gitkeep
+logs/
+
+# Notebook cache
+.ipynb_checkpoints/
+
+# Hệ điều hành và editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

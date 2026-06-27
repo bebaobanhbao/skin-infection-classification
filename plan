@@ -1,0 +1,291 @@
+# Roadmap cài đặt chi tiết — Pipeline ImageNet + Đa nhiệm (đã bỏ SimCLR)
+
+Mục tiêu: từ bộ dữ liệu đã chuẩn hóa/khử trùng lặp/chia sẵn, cài đặt một pipeline hoàn chỉnh
+**ImageNet init → fine-tune đa nhiệm**, chạy được ma trận thí nghiệm và xuất kết quả cho khóa luận.
+
+---
+
+## A. Thiết kế đã chốt (đọc trước khi code)
+
+- **Backbone:** ResNet-50, khởi tạo trọng số **ImageNet** (bỏ hoàn toàn SimCLR).
+- **Đa nhiệm:** backbone dùng chung + 2 head.
+  - **Head 1 (nhóm tác nhân):** 4 lớp — virus / vi khuẩn / nấm / ký sinh trùng.
+  - **Head 2 (bệnh cụ thể):** 12 lớp (theo CSV).
+- **Ảnh đầu vào:** 224×224, RGB, normalize theo **mean/std ImageNet** (bắt buộc vì dùng trọng số ImageNet).
+- **Mất cân bằng:** train ~206–1361 ảnh/lớp (~6.6:1, mức nhẹ–vừa) → dùng **focal loss / weighted CE + class-balanced sampler**, KHÔNG dùng metric learning để xử lý imbalance.
+- **Metric learning (SupCon / multi-prototype):** chỉ là *arm so sánh tùy chọn*, và **chỉ làm nếu vượt cổng t-SNE** ở Phase 5. Justify bằng *biến thiên nội lớp (khác vị trí)*, không phải imbalance.
+
+### Bảng ánh xạ bệnh → nhóm tác nhân (suy ra từ CSV — kiểm tra lại y khoa rồi chốt)
+
+| Bệnh (Head 2) | Nhóm tác nhân (Head 1) |
+|---|---|
+| herpes_simplex | virus |
+| varicella | virus |
+| warts_hpv | virus |
+| folliculitis_furuncle | vi khuẩn |
+| impetigo | vi khuẩn |
+| leprosy | vi khuẩn |
+| onychomycosis | nấm |
+| pityriasis_versicolor | nấm |
+| tinea | nấm |
+| cutaneous_larva_migrans | ký sinh trùng |
+| pediculosis | ký sinh trùng |
+| scabies | ký sinh trùng |
+
+> ⚠️ **Cần sửa khóa luận:** Mục 1.3.2 ghi 3 nhóm (virus/vi khuẩn/nấm) nhưng dữ liệu + Chương 4 có **4 nhóm**. Thống nhất thành 4 (thêm ký sinh trùng) ở mọi nơi.
+
+---
+
+## B. Cấu trúc thư mục project (tạo trước)
+
+```
+skin-infection/
+├── data/
+│   ├── splits/                 # CSV split,train_label,status,image_count (đã có)
+│   └── images/                 # ảnh theo split (đã có)
+├── configs/                    # mỗi thí nghiệm = 1 file YAML/JSON
+├── src/
+│   ├── dataset.py              # Dataset + transforms + sampler
+│   ├── model.py                # backbone + single/multi-task head
+│   ├── losses.py               # CE, weighted CE, focal, combined
+│   ├── train.py                # vòng lặp train/val, checkpoint
+│   ├── evaluate.py             # metric, confusion matrix, McNemar
+│   ├── gradcam.py              # sinh heatmap
+│   └── utils.py                # seed, logger, mapping bệnh→nhóm
+├── experiments/                # log + checkpoint + kết quả từng run
+├── notebooks/                  # t-SNE, vẽ biểu đồ
+└── requirements.txt
+```
+
+---
+
+## PHASE 0 — Môi trường & xác nhận dữ liệu
+
+**0.1. Cài môi trường.**
+- Python 3.10+, virtualenv/conda.
+- `requirements.txt`: `torch torchvision timm scikit-learn pandas numpy pillow matplotlib seaborn umap-learn grad-cam tqdm pyyaml statsmodels`
+  - `timm` chỉ cần nếu so sánh backbone (E4); `grad-cam` = thư viện `pytorch-grad-cam`; `statsmodels` để chạy McNemar.
+- Kiểm tra GPU: `torch.cuda.is_available()`. Ghi lại tên GPU + VRAM (cần cho mục 4.5 cấu hình huấn luyện).
+
+**0.2. Nạp và xác nhận CSV split.**
+- Đọc CSV (`split, train_label, status, image_count`).
+- Kiểm tra: tổng ảnh mỗi split, số lớp ở mỗi split (đủ 12?), in min/max ảnh/lớp ở train để xác nhận tỉ lệ ~6.6:1.
+- Xác nhận train/val/test có **cùng tập 12 lớp** (không lớp nào vắng ở test).
+
+**0.3. Dựng dictionary nhãn (`utils.py`).**
+- `DISEASE_CLASSES` (12 tên, sort cố định) → `disease2idx`.
+- `AGENT_CLASSES` (4 tên) → `agent2idx`.
+- `disease2agent` (dùng bảng ở mục A) → từ đó suy `disease_idx → agent_idx`.
+- Lưu các mapping này ra file JSON để mọi script dùng chung, tránh lệch thứ tự index.
+
+**0.4. Sanity-check leakage (xác nhận pipeline dữ liệu cũ).**
+- Tính lại hash (SHA-256) một mẫu ảnh ở test, kiểm tra không xuất hiện ở train/val. Chỉ cần xác nhận nhanh để yên tâm trước khi train.
+- *(Giữ lại bản dữ liệu "chưa khử trùng lặp" nếu còn — cần cho thí nghiệm leakage ablation ở Phase 6.)*
+
+✅ **Kết thúc Phase 0:** môi trường chạy được, hiểu rõ số liệu, có mapping nhãn chuẩn.
+
+---
+
+## PHASE 1 — Data pipeline (`dataset.py`)
+
+**1.1. Lớp Dataset trả về nhãn kép.**
+- `__getitem__` trả `(image_tensor, agent_label, disease_label)`.
+- Đọc ảnh PIL → ép RGB (`.convert("RGB")`) → áp transform.
+- Với single-task chỉ cần `disease_label`; thiết kế để bật/tắt trả nhãn nhóm.
+
+**1.2. Transform (phân biệt train vs eval).**
+- **Train:** `RandomResizedCrop(224)` (scale vừa phải, vd 0.7–1.0) → `RandomHorizontalFlip` → `RandomRotation` nhẹ (±15°) → `ColorJitter` **nhẹ** (giữ thông tin màu lâm sàng) → `ToTensor` → `Normalize(IMAGENET_MEAN, IMAGENET_STD)`.
+- **Val/Test:** `Resize(256)` → `CenterCrop(224)` → `ToTensor` → `Normalize(...)`. **Không augmentation.**
+- Hằng số: `IMAGENET_MEAN=[0.485,0.456,0.406]`, `IMAGENET_STD=[0.229,0.224,0.225]`.
+- *(Nếu sau này làm SupCon: thêm một transform tạo **2 view** mỗi ảnh — để dành, chưa cần bây giờ.)*
+
+**1.3. Xử lý mất cân bằng (chuẩn bị 2 công cụ, bật qua config).**
+- **class weights** cho loss: `w_c = N / (C * n_c)` (hoặc inverse-frequency), tính trên tập train theo nhãn bệnh.
+- **WeightedRandomSampler:** trọng số mỗi mẫu = `1 / n_(lớp của mẫu)`, để mỗi batch cân bằng hơn.
+- Hai thứ này độc lập; thí nghiệm có thể bật/tắt từng cái.
+
+**1.4. DataLoader.**
+- `batch_size` tùy VRAM (32/64); `num_workers` 4–8; `pin_memory=True`.
+- Train dùng sampler (khi bật) **hoặc** shuffle; val/test luôn `shuffle=False`.
+
+✅ **Kết thúc Phase 1:** lấy một batch in shape `[B,3,224,224]` + 2 vector nhãn, ảnh hiển thị đúng.
+
+---
+
+## PHASE 2 — Mô hình (`model.py`)
+
+**2.1. Backbone.**
+- `torchvision.models.resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)`.
+- Bỏ lớp FC cuối, giữ output global average pooling (2048 chiều): `nn.Identity()` thay cho `model.fc`, hoặc tách `feature_dim = 2048`.
+
+**2.2. Mô hình single-task (baseline E1).**
+- backbone → `Dropout` → `Linear(2048, 12)`.
+
+**2.3. Mô hình multi-task (E2 trở đi) — skeleton:**
+
+```python
+class MultiTaskNet(nn.Module):
+    def __init__(self, n_agent=4, n_disease=12, p_drop=0.3, pretrained=True):
+        super().__init__()
+        w = ResNet50_Weights.IMAGENET1K_V2 if pretrained else None
+        bb = resnet50(weights=w)
+        self.feat_dim = bb.fc.in_features          # 2048
+        bb.fc = nn.Identity()
+        self.backbone = bb
+        self.head_agent   = nn.Sequential(nn.Dropout(p_drop), nn.Linear(self.feat_dim, n_agent))
+        self.head_disease = nn.Sequential(nn.Dropout(p_drop), nn.Linear(self.feat_dim, n_disease))
+
+    def forward(self, x):
+        f = self.backbone(x)                       # [B, 2048]
+        return self.head_agent(f), self.head_disease(f), f   # trả thêm f để Grad-CAM/t-SNE
+```
+
+- Thiết kế cờ `pretrained` để chạy được cả E0 (scratch) lẫn E1–E2 (ImageNet).
+- *(Để dành: nếu làm multi-prototype, thay `head_disease` bằng một `PrototypeHead` — chưa cài bây giờ.)*
+
+✅ **Kết thúc Phase 2:** `model(x)` chạy, in đúng shape logits `[B,4]` và `[B,12]`.
+
+---
+
+## PHASE 3 — Hàm mất mát & huấn luyện (`losses.py`, `train.py`)
+
+**3.1. Các loss (bật qua config).**
+- CE thường: `nn.CrossEntropyLoss()`.
+- Weighted CE: `nn.CrossEntropyLoss(weight=class_weights)`.
+- **Focal loss** (skeleton):
+
+```python
+class FocalLoss(nn.Module):
+    def __init__(self, gamma=2.0, weight=None):
+        super().__init__(); self.gamma=gamma; self.weight=weight
+    def forward(self, logits, target):
+        ce = F.cross_entropy(logits, target, weight=self.weight, reduction='none')
+        pt = torch.exp(-ce)
+        return ((1-pt)**self.gamma * ce).mean()
+```
+
+**3.2. Loss đa nhiệm tổng hợp.**
+- `total = alpha * loss_agent + beta * loss_disease` (mục 4.4 khóa luận).
+- Bắt đầu `alpha=0.5, beta=1.0` (ưu tiên bệnh — đích chính), rồi **dò α/β trên validation** (ablation ở Phase 7). Ghi vào config.
+
+**3.3. Vòng lặp train/val (`train.py`).**
+- Optimizer: **AdamW** (`lr=3e-4`, `weight_decay=1e-4`) hoặc SGD+momentum; scheduler `CosineAnnealingLR` hoặc `ReduceLROnPlateau`.
+- *(Tùy chọn 2 lr: backbone lr nhỏ hơn head — discriminative fine-tuning.)*
+- Mỗi epoch: train → eval trên val → tính **macro-F1 nhánh bệnh**.
+- **Early stopping** theo macro-F1 val (patience 7–10); lưu checkpoint **tốt nhất**, không phải cuối cùng.
+- `torch.cuda.amp` (mixed precision) nếu muốn nhanh/nhẹ VRAM.
+
+**3.4. Theo dõi & log.**
+- Mỗi epoch log: loss train/val, accuracy + macro-F1 cả 2 nhánh. Lưu CSV/TensorBoard vào `experiments/<tên_run>/`.
+
+**3.5. Config + seed (mấu chốt để thí nghiệm sạch).**
+- Mọi siêu tham số trong 1 file config; thí nghiệm khác nhau **chỉ khác config**.
+- `set_seed(seed)` đặt seed cho `random, numpy, torch, cudnn`. Mỗi cấu hình chạy **nhiều seed** (Phase 6).
+
+✅ **Kết thúc Phase 3:** chạy được 1 epoch không lỗi, loss giảm, log ghi ra file.
+
+---
+
+## PHASE 4 — Smoke test (chạy thử end-to-end TRƯỚC khi làm thí nghiệm thật)
+
+- Train **E1 (single-task)** trên một **subset nhỏ** (vd 2–3 lớp, vài epoch) để xác nhận: dữ liệu → model → loss → backward → checkpoint → evaluate chạy trơn.
+- Mục tiêu: bắt lỗi sớm (sai mapping nhãn, sai normalize, shape lệch). **Đừng** chạy full 12 lớp × nhiều seed khi pipeline chưa chắc.
+
+✅ **Kết thúc Phase 4:** pipeline thông suốt, sẵn sàng chạy thật.
+
+---
+
+## PHASE 5 — CỔNG QUYẾT ĐỊNH: t-SNE (quyết định có làm metric learning không)
+
+- Train xong **E1 hoặc E2** đầy đủ → trích embedding `f` (2048 chiều) của tập **val/test**.
+- Giảm chiều bằng **t-SNE hoặc UMAP**, tô màu theo nhãn bệnh; vẽ riêng vài lớp nghi đa đỉnh (vd tinea).
+- **Quyết định:**
+  - Lớp tách thành **cụm con rõ rệt** (nhất là theo vị trí) → tiền đề đa đỉnh đúng → **làm multi-prototype** cho Head 2 (arm so sánh). Hình t-SNE này thành figure justify.
+  - Lớp **gom 1 cụm gọn** → **bỏ multi-prototype**, chỉ dùng focal + (tùy chọn) SupCon.
+- Đây là cổng: **không viết/không cài metric learning trước khi qua bước này.**
+
+✅ **Kết thúc Phase 5:** có quyết định data-grounded về metric learning + 1 figure.
+
+---
+
+## PHASE 6 — Ma trận thí nghiệm (chạy thật)
+
+Tất cả khởi tạo ImageNet (trừ E0). Mỗi cấu hình chạy **3–5 seed**.
+
+| Mã | Cấu hình | Trả lời câu hỏi |
+|----|----------|-----------------|
+| E0 *(tùy chọn)* | scratch (random init), single-task | Transfer learning có cần không? |
+| **E1** | ImageNet, single-task (bệnh) | Baseline chính |
+| **E2** | ImageNet, **multi-task** (nhóm+bệnh), CE thường | Đa nhiệm có hơn single-task? |
+| **E3** | E2 + **focal/weighted + balanced sampler** | Có cải thiện lớp hiếm/recall? |
+| E4 *(tùy chọn)* | cấu hình tốt nhất trên backbone khác (EfficientNet-B0/B3) | Ổn định giữa kiến trúc? |
+| E5 *(nếu qua cổng)* | E3 + **multi-prototype** (hoặc SupCon) cho Head 2 | Metric learning có giúp lớp đa đỉnh? |
+
+**Thí nghiệm đặc biệt — Leakage ablation (giá trị cao, làm riêng):**
+- Train cùng cấu hình E1/E2 trên **dữ liệu CHƯA khử trùng lặp** vs **đã khử (SHA-256+pHash)**.
+- Kỳ vọng: bản chưa khử cho accuracy **cao giả tạo**. Đây là bằng chứng hợp thức hóa đóng góp pipeline dữ liệu (ĐG1).
+
+> Ghi log đầy đủ mỗi run (config + seed + checkpoint + metric) vào `experiments/`.
+
+✅ **Kết thúc Phase 6:** có đủ số liệu thô cho Chương 5.
+
+---
+
+## PHASE 7 — Đánh giá (`evaluate.py`)
+
+**7.1. Độ đo cốt lõi (cả 2 nhánh):** accuracy, precision, recall, **macro-F1**, **per-class F1/recall**, **confusion matrix** (vẽ heatmap).
+
+**7.2. Độ chặt thống kê (nâng độ tin cậy):**
+- Báo cáo **mean ± std** macro-F1 trên các seed.
+- **McNemar's test** so E1 vs E2 (và E2 vs E3) để khẳng định khác biệt có ý nghĩa, không phải may rủi.
+
+**7.3. Nhất quán phân cấp (chỉ E2 trở đi):**
+- % ca mà nhãn bệnh dự đoán **nằm đúng** nhóm tác nhân dự đoán (dùng `disease2agent`). Một phân tích mới mẻ cho đa nhiệm.
+
+**7.4. (Tùy chọn, tăng chiều sâu y tế):**
+- **ROC / Precision-Recall** + chọn & biện minh **ngưỡng ưu tiên recall**; cơ chế "độ tin cậy thấp → chuyển bác sĩ".
+- **Robustness:** thêm nhiễu mô phỏng (blur, giảm sáng, nén JPEG mạnh) lên test, đo hiệu năng tụt — gắn động lực "tuyến cơ sở".
+- **Calibration:** reliability diagram + ECE.
+
+✅ **Kết thúc Phase 7:** bảng kết quả + biểu đồ + kết luận thống kê cho Chương 5.
+
+---
+
+## PHASE 8 — Giải thích bằng Grad-CAM (`gradcam.py`)
+
+- Dùng `pytorch-grad-cam`; target layer = block conv cuối của ResNet-50 (`layer4[-1]`).
+- Sinh heatmap cho: vài **ca đúng** và vài **ca sai** mỗi nhóm.
+- Phân tích **shortcut learning**: mô hình nhìn vào tổn thương hay nền/watermark/khung? (chứng minh khâu làm sạch Chương 3 có tác dụng).
+- *(Tùy chọn định lượng:* trên tập nhỏ có khoanh vùng tổn thương, đo tỉ lệ "nhiệt" rơi trong vùng bệnh.)
+
+✅ **Kết thúc Phase 8:** ảnh Grad-CAM + nhận xét cho mục 4.7/5.5.
+
+---
+
+## PHASE 9 — Demo app (tùy chọn, rất đáng cho buổi bảo vệ)
+
+- **Gradio/Streamlit:** upload ảnh → trả nhóm tác nhân + bệnh + **độ tin cậy** + overlay Grad-CAM.
+- Tải checkpoint tốt nhất, dùng đúng transform eval. Đóng gói nhẹ để demo trực tiếp.
+
+---
+
+## PHASE 10 — Tái lập & viết vào khóa luận
+
+- Đẩy code lên **GitHub** (README, `requirements.txt`, các file config từng thí nghiệm).
+- Đưa **bảng master mapping nhãn** + thống kê ảnh sau lọc vào **Phụ lục**.
+- **Điền các placeholder** trong khóa luận bằng số liệu thật: 4.5 (cấu hình), 4.6/5.5 (Grad-CAM), toàn bộ 5.1–5.6, 6.1–6.3, và **mục 3.10** (tiền xử lý — mô tả đúng bộ transform ở Phase 1, normalize ImageNet, augmentation vừa phải; bỏ phần "augmentation cho SimCLR").
+- Vẽ lại **Hình 4.1** (bỏ khối SimCLR), **bỏ Hình 4.2/4.3**; thêm hình confusion matrix, biểu đồ so sánh E1–E5, t-SNE, Grad-CAM.
+
+---
+
+## C. Thứ tự thực thi gợi ý
+
+1. **Phase 0 → 4** (môi trường, data, model, train, smoke test) — *làm tuần tự, đừng nhảy cóc*. Đây là xương sống.
+2. **E1 đầy đủ** → **Phase 5 (t-SNE)** để chốt có metric learning hay không.
+3. **E2 → E3** (đa nhiệm → imbalance) — phần lõi của đóng góp.
+4. **Leakage ablation** + **Phase 7 (đánh giá + thống kê)** — phần làm khóa luận "nặng" lên.
+5. **Phase 8 (Grad-CAM)**.
+6. Tùy thời gian: **E4, E5, robustness, calibration, demo**.
+7. **Phase 10** song song: điền kết quả vào khóa luận ngay khi có, đừng để dồn cuối.
+
+**Lộ trình tối thiểu để bảo vệ tốt:** Phase 0–8 với E1, E2, E3 + leakage ablation + mean±std/McNemar + Grad-CAM. Mọi thứ còn lại là điểm cộng.

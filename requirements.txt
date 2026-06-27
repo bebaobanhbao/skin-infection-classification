@@ -1,0 +1,17 @@
+# Thuộc Phase 0: cài môi trường chạy project.
+# TODO: sau khi code ổn định, có thể khóa version để tăng khả năng tái lập.
+
+torch
+torchvision
+timm
+scikit-learn
+pandas
+numpy
+pillow
+matplotlib
+seaborn
+umap-learn
+grad-cam
+tqdm
+pyyaml
+statsmodels

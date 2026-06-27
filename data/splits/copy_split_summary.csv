@@ -1,0 +1,4 @@
+split,status,image_count
+test,copied,1509
+train,copied,7058
+validation,copied,1519
