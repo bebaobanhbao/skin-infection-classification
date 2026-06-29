@@ -11,15 +11,7 @@ __pycache__/
 venv/
 env/
 
-# Dữ liệu ảnh và kết quả sinh ra khi chạy thí nghiệm
-data/images/**
-!data/images/
-!data/images/train/
-!data/images/val/
-!data/images/test/
-!data/images/train/.gitkeep
-!data/images/val/.gitkeep
-!data/images/test/.gitkeep
+# Kết quả sinh ra khi chạy thí nghiệm
 experiments/*
 !experiments/.gitkeep
 outputs/*
