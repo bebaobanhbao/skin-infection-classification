@@ -2,10 +2,10 @@
 
 Thuộc Phase 0.
 
-Thư mục này lưu mapping nhãn, mapping bệnh sang nhóm tác nhân, và thống kê dữ liệu sau khi copy/chia split.
+Thư mục này lưu mapping nhãn, thống kê dataset và báo cáo chất lượng ảnh.
 
-TODO:
-- Tạo danh sách lớp bệnh theo đúng thư mục thật trong `data/images/train/`.
-- Tạo mapping `disease -> agent` sau khi chốt lại y khoa.
-- Lưu mapping ra JSON để `dataset.py`, `train.py`, `evaluate.py` dùng chung.
-- Lưu thống kê số ảnh theo split và theo lớp để đối chiếu với CSV.
+- `label_mapping.json`: nguồn nhãn cố định được Dataset Phase 1 đọc trực tiếp.
+- `dataset_summary.json`: số ảnh và kết quả kiểm tra Phase 0.
+- `image_quality_report.json`: các chỉ số và ứng viên nên xem lại thủ công.
+
+`image_quality_report.json` là báo cáo heuristic, không phải danh sách xóa.

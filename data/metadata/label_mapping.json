@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "disease_classes": [
+    "candidiasis",
+    "cutaneous_larva_migrans",
+    "folliculitis_furuncle",
+    "herpes_simplex",
+    "herpes_zoster",
+    "leprosy",
+    "mpox",
+    "onychomycosis",
+    "scabies",
+    "tinea",
+    "varicella",
+    "warts_hpv"
+  ],
+  "agent_classes": [
+    "bacterial",
+    "fungal",
+    "parasitic",
+    "viral"
+  ],
+  "disease_to_idx": {
+    "candidiasis": 0,
+    "cutaneous_larva_migrans": 1,
+    "folliculitis_furuncle": 2,
+    "herpes_simplex": 3,
+    "herpes_zoster": 4,
+    "leprosy": 5,
+    "mpox": 6,
+    "onychomycosis": 7,
+    "scabies": 8,
+    "tinea": 9,
+    "varicella": 10,
+    "warts_hpv": 11
+  },
+  "idx_to_disease": {
+    "0": "candidiasis",
+    "1": "cutaneous_larva_migrans",
+    "2": "folliculitis_furuncle",
+    "3": "herpes_simplex",
+    "4": "herpes_zoster",
+    "5": "leprosy",
+    "6": "mpox",
+    "7": "onychomycosis",
+    "8": "scabies",
+    "9": "tinea",
+    "10": "varicella",
+    "11": "warts_hpv"
+  },
+  "agent_to_idx": {
+    "bacterial": 0,
+    "fungal": 1,
+    "parasitic": 2,
+    "viral": 3
+  },
+  "idx_to_agent": {
+    "0": "bacterial",
+    "1": "fungal",
+    "2": "parasitic",
+    "3": "viral"
+  },
+  "disease_to_agent": {
+    "candidiasis": "fungal",
+    "cutaneous_larva_migrans": "parasitic",
+    "folliculitis_furuncle": "bacterial",
+    "herpes_simplex": "viral",
+    "herpes_zoster": "viral",
+    "leprosy": "bacterial",
+    "mpox": "viral",
+    "onychomycosis": "fungal",
+    "scabies": "parasitic",
+    "tinea": "fungal",
+    "varicella": "viral",
+    "warts_hpv": "viral"
+  },
+  "disease_idx_to_agent_idx": {
+    "0": 1,
+    "1": 2,
+    "2": 0,
+    "3": 3,
+    "4": 3,
+    "5": 0,
+    "6": 3,
+    "7": 1,
+    "8": 2,
+    "9": 1,
+    "10": 3,
+    "11": 3
+  }
+}

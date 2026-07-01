@@ -94,7 +94,7 @@ skin-infection/
 - Với single-task chỉ cần `disease_label`; thiết kế để bật/tắt trả nhãn nhóm.
 
 **1.2. Transform (phân biệt train vs eval).**
-- **Train:** `RandomResizedCrop(224)` (scale vừa phải, vd 0.7–1.0) → `RandomHorizontalFlip` → `RandomRotation` nhẹ (±15°) → `ColorJitter` **nhẹ** (giữ thông tin màu lâm sàng) → `ToTensor` → `Normalize(IMAGENET_MEAN, IMAGENET_STD)`.
+- **Train:** `RandomResizedCrop(224, scale=0.8–1.0, ratio=0.9–1.1)` → `RandomHorizontalFlip(p=0.5)` → `RandomRotation(±10°, p=0.5)` → `ColorJitter` **nhẹ** (brightness/contrast/saturation 0.1, hue 0.02; giữ thông tin màu lâm sàng) → `ToTensor` → `Normalize(IMAGENET_MEAN, IMAGENET_STD)`.
 - **Val/Test:** `Resize(256)` → `CenterCrop(224)` → `ToTensor` → `Normalize(...)`. **Không augmentation.**
 - Hằng số: `IMAGENET_MEAN=[0.485,0.456,0.406]`, `IMAGENET_STD=[0.229,0.224,0.225]`.
 - *(Nếu sau này làm SupCon: thêm một transform tạo **2 view** mỗi ảnh — để dành, chưa cần bây giờ.)*

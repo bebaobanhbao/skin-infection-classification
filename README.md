@@ -1,6 +1,7 @@
 # Phân loại bệnh da nhiễm trùng
 
-Project scaffold cho pipeline phân loại bệnh da nhiễm trùng dùng ResNet-50 khởi tạo ImageNet và mô hình đa nhiệm.
+Pipeline phân loại bệnh da nhiễm trùng dùng ResNet-50 khởi tạo ImageNet và mô
+hình đa nhiệm.
 
 Các phase chính:
 
@@ -16,8 +17,23 @@ Các phase chính:
 10. Phase 9: demo app nếu cần.
 11. Phase 10: tái lập kết quả và viết khóa luận.
 
-TODO:
-- Copy ảnh vào `data/images/{train,val,test}/<disease_class>/`.
-- Đặt CSV split, manifest, summary vào `data/splits/`.
-- Đặt mapping nhãn và thống kê phụ vào `data/metadata/`.
-- Implement lần lượt các module trong `src/` theo phase tương ứng.
+## Phase 1 — Data pipeline
+
+Pipeline hiện hỗ trợ:
+
+- Dataset 12 bệnh với nhãn kép bệnh/tác nhân.
+- Train augmentation bảo thủ và val/test transform xác định.
+- ImageNet normalization.
+- Class weight, `WeightedRandomSampler` và DataLoader có seed.
+- Audit chất lượng ảnh không phá dữ liệu.
+
+Chạy test và công cụ kiểm tra:
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 scripts/check_image_quality.py
+python3 scripts/preview_batch.py
+```
+
+Cấu hình nằm tại `configs/data.yaml`. Báo cáo chất lượng chỉ gắn cờ ứng viên
+xem thủ công; không được dùng để tự động xóa ảnh.
