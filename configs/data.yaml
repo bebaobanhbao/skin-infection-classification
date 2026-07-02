@@ -1,7 +1,10 @@
 # Cấu hình Phase 1. Augmentation giữ nhẹ để bảo toàn màu sắc và hình thái tổn thương.
+data_root: outputs/resize
+
 transform:
   image_size: 224
   eval_resize: 256
+  input_already_resized: true
   crop_scale: [0.8, 1.0]
   crop_ratio: [0.9, 1.1]
   horizontal_flip_probability: 0.5

@@ -9,10 +9,24 @@ chạy thí nghiệm và xuất báo cáo.
 
 - `check_image_quality.py`: đo resolution, tỷ lệ khung, brightness, contrast và
   sharpness; chỉ ghi báo cáo, không thay đổi ảnh.
+- `export_image_quality_csv.py`: xuất một dòng metric và cờ chất lượng cho từng
+  ảnh trong dataset.
+- `copy_low_quality_images.py`: dùng `shutil.copy2` để sao chép các ảnh có
+  `quality_status=review` sang `outputs/anhkemchatluong/`, giữ nguyên cấu trúc
+  split/lớp.
+- `check_low_quality_image_sizes.py`: kiểm tra kích thước gốc của các ảnh đã
+  copy và xuất `data/metadata/anhkemchatluong_image_sizes.csv`.
+- `resize.py`: tạo dataset mới tại `outputs/resize`; loại khỏi output ảnh có cạnh
+  ngắn dưới 128 px, resize ảnh vuông và letterbox-padding ảnh chữ nhật về
+  224x224.
 - `preview_batch.py`: lưu một batch sau transform để kiểm tra trực quan.
 
 ```bash
 python3 scripts/check_image_quality.py
+python3 scripts/export_image_quality_csv.py
+python3 scripts/copy_low_quality_images.py
+python3 scripts/check_low_quality_image_sizes.py
+python3 scripts/resize.py
 python3 scripts/preview_batch.py
 ```
 

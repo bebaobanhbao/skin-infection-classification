@@ -1,7 +1,7 @@
 """Dataset, transform, sampler và DataLoader cho Phase 1.
 
-Pipeline chỉ tiền xử lý trong bộ nhớ. Ảnh gốc không bị resize, tăng tương phản
-hay ghi đè trên đĩa. Mọi thứ tự nhãn được lấy từ :mod:`src.utils`.
+Pipeline mặc định đọc bộ ảnh 224x224 tại ``outputs/resize``. Các transform chỉ
+chạy trong bộ nhớ; không ghi đè ảnh. Thứ tự nhãn được đọc từ metadata Phase 0.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from torchvision import transforms
 from torchvision.transforms import InterpolationMode
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DATA_ROOT = PROJECT_ROOT / "outputs" / "resize"
 LABEL_MAPPING_PATH = PROJECT_ROOT / "data" / "metadata" / "label_mapping.json"
 VALID_IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -71,6 +72,7 @@ class TransformConfig:
 
     image_size: int = 224
     eval_resize: int = 256
+    input_already_resized: bool = True
     crop_scale: Tuple[float, float] = (0.8, 1.0)
     crop_ratio: Tuple[float, float] = (0.9, 1.1)
     horizontal_flip_probability: float = 0.5
@@ -82,8 +84,10 @@ class TransformConfig:
     color_jitter_hue: float = 0.02
 
     def __post_init__(self) -> None:
-        if self.image_size <= 0 or self.eval_resize < self.image_size:
-            raise ValueError("eval_resize must be >= image_size > 0")
+        if self.image_size <= 0:
+            raise ValueError("image_size must be positive")
+        if not self.input_already_resized and self.eval_resize < self.image_size:
+            raise ValueError("eval_resize must be >= image_size")
         if not (0 < self.crop_scale[0] <= self.crop_scale[1] <= 1):
             raise ValueError("crop_scale must satisfy 0 < min <= max <= 1")
         if not (0 < self.crop_ratio[0] <= self.crop_ratio[1]):
@@ -165,6 +169,13 @@ def build_transform(
             transforms.ToTensor(),
             transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
         ]
+    elif config.input_already_resized:
+        # outputs/resize đã là RGB 224x224. Không resize lần hai để tránh mất
+        # thêm chi tiết do nội suy và không crop phần tổn thương/padding.
+        operations = [
+            transforms.ToTensor(),
+            transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+        ]
     else:
         operations = [
             transforms.Resize(
@@ -189,8 +200,8 @@ class SkinDiseaseDataset(Dataset):
 
     def __init__(
         self,
-        data_root: Union[str, Path],
-        split: str,
+        data_root: Optional[Union[str, Path]] = None,
+        split: str = "train",
         transform: Optional[Any] = None,
         return_agent: bool = True,
         return_path: bool = False,
@@ -200,7 +211,7 @@ class SkinDiseaseDataset(Dataset):
         if normalized_split is None:
             raise ValueError(f"Unknown split: {split!r}")
 
-        self.data_root = Path(data_root)
+        self.data_root = Path(data_root) if data_root is not None else DEFAULT_DATA_ROOT
         self.split = normalized_split
         self.split_root = self.data_root / normalized_split
         self.transform = transform or build_transform(normalized_split)
@@ -385,7 +396,7 @@ def create_dataloader(
 
 
 def build_datasets(
-    data_root: Union[str, Path],
+    data_root: Optional[Union[str, Path]] = None,
     transform_config: Optional[TransformConfig] = None,
     return_agent: bool = True,
     return_path: bool = False,
@@ -395,7 +406,7 @@ def build_datasets(
     config = transform_config or TransformConfig()
     return {
         split: SkinDiseaseDataset(
-            data_root=data_root,
+            data_root=data_root or DEFAULT_DATA_ROOT,
             split=split,
             transform=build_transform(split, config),
             return_agent=return_agent,

@@ -7,6 +7,7 @@ di chuyển hoặc ghi đè bất kỳ ảnh nào.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import tempfile
@@ -22,12 +23,39 @@ import yaml
 
 from src.dataset import (
     DISEASE_CLASSES,
+    DISEASE_TO_AGENT,
     PROJECT_ROOT,
     VALID_IMAGE_EXTENSIONS,
 )
 
 
 SPLITS = ("train", "val", "test")
+QUALITY_REASONS = (
+    "low_resolution",
+    "extreme_aspect_ratio",
+    "very_dark",
+    "very_bright",
+    "low_contrast",
+    "possibly_blurry",
+)
+QUALITY_CSV_FIELDS = (
+    "image_path",
+    "split",
+    "disease",
+    "agent",
+    "filename",
+    "extension",
+    "width",
+    "height",
+    "mode",
+    "brightness",
+    "contrast",
+    "sharpness",
+    "aspect_ratio",
+    *QUALITY_REASONS,
+    "quality_status",
+    "flags",
+)
 
 
 def _read_config(path: Path) -> Dict[str, Any]:
@@ -197,6 +225,87 @@ def inspect_image(path: Path, thresholds: QualityThresholds) -> Dict[str, Any]:
         "sharpness": round(sharpness, 4),
         "aspect_ratio": round(aspect_ratio, 4),
         "reasons": reasons,
+    }
+
+
+def quality_csv_row(
+    path: Path,
+    split: str,
+    disease: str,
+    metrics: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """Chuyển metric của một ảnh thành một dòng CSV có schema cố định."""
+
+    reasons = set(metrics["reasons"])
+    row = {
+        "image_path": path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix(),
+        "split": split,
+        "disease": disease,
+        "agent": DISEASE_TO_AGENT[disease],
+        "filename": path.name,
+        "extension": path.suffix.lower(),
+        "width": metrics["width"],
+        "height": metrics["height"],
+        "mode": metrics["mode"],
+        "brightness": metrics["brightness"],
+        "contrast": metrics["contrast"],
+        "sharpness": metrics["sharpness"],
+        "aspect_ratio": metrics["aspect_ratio"],
+        "quality_status": "review" if reasons else "pass",
+        "flags": "|".join(sorted(reasons)),
+    }
+    row.update({reason: int(reason in reasons) for reason in QUALITY_REASONS})
+    return row
+
+
+def export_image_quality_csv(
+    data_root: Path,
+    output_path: Path,
+    thresholds: Optional[QualityThresholds] = None,
+) -> Dict[str, Any]:
+    """Xuất một dòng chất lượng cho mỗi ảnh mà không thay đổi dataset."""
+
+    thresholds = thresholds or QualityThresholds()
+    images, structure_errors, ignored = _discover_images(data_root)
+    if structure_errors:
+        raise ValueError("; ".join(structure_errors))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{output_path.name}.",
+        suffix=".tmp",
+        dir=str(output_path.parent),
+    )
+    status_counts: Counter = Counter()
+    reason_counts: Counter = Counter()
+    total = 0
+    try:
+        with os.fdopen(descriptor, "w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=QUALITY_CSV_FIELDS)
+            writer.writeheader()
+            for split in SPLITS:
+                for disease in DISEASE_CLASSES:
+                    for path in images[split][disease]:
+                        metrics = inspect_image(path, thresholds)
+                        row = quality_csv_row(path, split, disease, metrics)
+                        writer.writerow(row)
+                        total += 1
+                        status_counts[row["quality_status"]] += 1
+                        reason_counts.update(metrics["reasons"])
+        os.replace(temporary_name, output_path)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+    return {
+        "output_path": str(output_path),
+        "total_images": total,
+        "status_counts": dict(sorted(status_counts.items())),
+        "reason_counts": dict(sorted(reason_counts.items())),
+        "ignored_non_image_files": ignored,
     }
 
 

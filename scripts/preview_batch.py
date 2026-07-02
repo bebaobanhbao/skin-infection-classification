@@ -51,11 +51,17 @@ def main() -> int:
     with args.config.open(encoding="utf-8") as file:
         config = yaml.safe_load(file)
     transform_config = TransformConfig.from_mapping(config.get("transform"))
+    configured_root = Path(config.get("data_root", "outputs/resize"))
+    data_root = (
+        configured_root
+        if configured_root.is_absolute()
+        else PROJECT_ROOT / configured_root
+    )
 
     torch.manual_seed(args.seed)
     dataset = SkinDiseaseDataset(
-        PROJECT_ROOT / "data" / "images",
-        args.split,
+        data_root=data_root,
+        split=args.split,
         transform=build_transform(args.split, transform_config),
     )
     loader = create_dataloader(
