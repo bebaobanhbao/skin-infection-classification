@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-06-29T10:27:47.321459+00:00",
+  "data_root": "data/images",
+  "valid": true,
+  "distribution": {
+    "total": 7000,
+    "splits": {
+      "train": {
+        "total": 4902,
+        "disease_counts": {
+          "candidiasis": 233,
+          "cutaneous_larva_migrans": 219,
+          "folliculitis_furuncle": 353,
+          "herpes_simplex": 458,
+          "herpes_zoster": 217,
+          "leprosy": 484,
+          "mpox": 391,
+          "onychomycosis": 261,
+          "scabies": 836,
+          "tinea": 723,
+          "varicella": 289,
+          "warts_hpv": 438
+        },
+        "agent_counts": {
+          "bacterial": 837,
+          "fungal": 1217,
+          "parasitic": 1055,
+          "viral": 1793
+        }
+      },
+      "val": {
+        "total": 1053,
+        "disease_counts": {
+          "candidiasis": 50,
+          "cutaneous_larva_migrans": 47,
+          "folliculitis_furuncle": 75,
+          "herpes_simplex": 99,
+          "herpes_zoster": 47,
+          "leprosy": 104,
+          "mpox": 84,
+          "onychomycosis": 56,
+          "scabies": 181,
+          "tinea": 155,
+          "varicella": 62,
+          "warts_hpv": 93
+        },
+        "agent_counts": {
+          "bacterial": 179,
+          "fungal": 261,
+          "parasitic": 228,
+          "viral": 385
+        }
+      },
+      "test": {
+        "total": 1045,
+        "disease_counts": {
+          "candidiasis": 50,
+          "cutaneous_larva_migrans": 47,
+          "folliculitis_furuncle": 73,
+          "herpes_simplex": 99,
+          "herpes_zoster": 46,
+          "leprosy": 103,
+          "mpox": 83,
+          "onychomycosis": 56,
+          "scabies": 180,
+          "tinea": 155,
+          "varicella": 62,
+          "warts_hpv": 91
+        },
+        "agent_counts": {
+          "bacterial": 176,
+          "fungal": 261,
+          "parasitic": 227,
+          "viral": 381
+        }
+      }
+    },
+    "train_imbalance": {
+      "minimum_class_count": 217,
+      "maximum_class_count": 836,
+      "max_to_min_ratio": 3.852535
+    }
+  },
+  "manifest": {
+    "path": "data/splits/copy_manifest.csv",
+    "all_rows": 10086,
+    "selected_class_rows": 7027,
+    "selected_status_counts": {
+      "copied": 7000,
+      "removed_noise": 27
+    },
+    "actual_images": 7000,
+    "summary_validation": {
+      "copy_summary_path": "data/splits/copy_summary.csv",
+      "copy_split_summary_path": "data/splits/copy_split_summary.csv",
+      "valid": true,
+      "errors": []
+    },
+    "errors": []
+  },
+  "image_validation": {
+    "corrupt_files": [],
+    "ignored_non_image_files": [
+      "data/images/train/candidiasis/.DS_Store",
+      "data/images/train/herpes_simplex/.DS_Store",
+      "data/images/train/mpox/.DS_Store",
+      "data/images/train/scabies/.DS_Store",
+      "data/images/val/folliculitis_furuncle/.DS_Store",
+      "data/images/val/scabies/.DS_Store",
+      "data/images/val/warts_hpv/.DS_Store",
+      "data/images/test/folliculitis_furuncle/.DS_Store",
+      "data/images/test/mpox/.DS_Store",
+      "data/images/test/scabies/.DS_Store",
+      "data/images/test/warts_hpv/.DS_Store"
+    ]
+  },
+  "hash_validation": {
+    "algorithm": "sha256",
+    "unique_hashes": 7000,
+    "duplicate_groups": [],
+    "cross_split_duplicate_groups": []
+  },
+  "environment": {
+    "python": "3.9.6",
+    "python_supported": false,
+    "platform": "macOS-15.7.7-arm64-arm-64bit",
+    "packages": {
+      "torch": "2.8.0",
+      "torchvision": "0.23.0",
+      "timm": null,
+      "scikit-learn": "1.6.1",
+      "pandas": "2.3.3",
+      "numpy": "2.0.2",
+      "pillow": "11.3.0",
+      "matplotlib": "3.9.4",
+      "seaborn": "0.13.2",
+      "umap-learn": null,
+      "grad-cam": null,
+      "tqdm": "4.67.3",
+      "pyyaml": "6.0.3",
+      "statsmodels": null
+    },
+    "missing_packages": [
+      "grad-cam",
+      "statsmodels",
+      "timm",
+      "umap-learn"
+    ],
+    "accelerator": {
+      "cuda_available": false,
+      "mps_built": true,
+      "mps_available": false
+    }
+  },
+  "errors": [],
+  "warnings": [
+    "Ignored 11 non-image files",
+    "Python 3.9.6 is below the documented minimum 3.10",
+    "Missing packages: grad-cam, statsmodels, timm, umap-learn",
+    "No CUDA or MPS accelerator is currently available"
+  ]
+}

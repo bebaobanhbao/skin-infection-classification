@@ -1,4 +1,7 @@
 split,status,image_count
-test,copied,1509
-train,copied,7058
-validation,copied,1519
+test,copied,1502
+test,removed_noise,7
+train,copied,7041
+train,removed_noise,17
+validation,copied,1516
+validation,removed_noise,3
